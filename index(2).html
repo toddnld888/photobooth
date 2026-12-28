@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>교과 선생님 2컷 포토부스</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QRCode.js 라이브러리 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Google Fonts: Pretendard & Jua/Gaegu for playful sticker/text feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-canvas: #0f172a;
+      --bg-surface: #1e293b;
+      --accent-primary: #6366f1;
+      --accent-secondary: #ec4899;
+    }
+
+    body {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at top, #1e1b4b 0%, #0f172a 55%, #020617 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-jua { font-family: 'Jua', sans-serif; }
+    .font-gaegu { font-family: 'Gaegu', cursive; }
+
+    /* 유리 질감 카드 */
+    .glass-card {
+      background: rgba(30, 41, 59, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+
+    /* 카메라 미러링 */
+    .mirror-video {
+      transform: scaleX(-1);
+    }
+
+    /* 플래시 애니메이션 */
+    @keyframes flashAnim {
+      0% { opacity: 0.95; }
+      100% { opacity: 0; }
+    }
+    .flash-active {
+      animation: flashAnim 0.35s ease-out forwards;
+    }
+
+    /* 토스트 알림 */
+    #toast-container {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-500 selection:text-white">
+
+  <!-- 커스텀 토스트 메시지 영역 (alert 대체) -->
+  <div id="toast-container"></div>
+
+  <!-- 상단 네비게이션 헤더 -->
+  <header class="sticky top-0 z-40 glass-card border-b border-white/10">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <button onclick="goToStep('home')" class="flex items-center gap-2.5 text-left group">
+        <span class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-lg shadow-lg group-hover:scale-105 transition">
+          📸
+        </span>
+        <div>
+          <h1 class="font-jua text-lg sm:text-xl tracking-wide text-white">교과쌤 2컷 포토부스</h1>
+          <p class="text-[11px] text-slate-300 hidden sm:block">우리 반 · 교과 선생님과 함께 만드는 특별한 2컷</p>
+        </div>
+      </button>
+
+      <!-- 단계 인디케이터 -->
+      <nav id="step-indicator" class="hidden md:flex items-center gap-1.5 text-xs font-medium">
+        <span data-step="frame" class="step-pill px-3 py-1 rounded-full bg-white/5 text-slate-400">1. 프레임 선택</span>
+        <span class="text-slate-600">›</span>
+        <span data-step="camera" class="step-pill px-3 py-1 rounded-full bg-white/5 text-slate-400">2. 6컷 촬영</span>
+        <span class="text-slate-600">›</span>
+        <span data-step="decorate" class="step-pill px-3 py-1 rounded-full bg-white/5 text-slate-400">3. 2컷 선택·꾸미기</span>
+        <span class="text-slate-600">›</span>
+        <span data-step="qr" class="step-pill px-3 py-1 rounded-full bg-white/5 text-slate-400">4. QR 저장</span>
+      </nav>
+
+      <button id="header-reset-btn" onclick="resetPhotobooth()" class="hidden text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 transition">
+        처음으로
+      </button>
+    </div>
+  </header>
+
+  <!-- 메인 컨테이너 -->
+  <main class="max-w-6xl mx-auto px-4 py-6 sm:py-8">
+
+    <!-- =========================================================
+         STEP 0: 시작 화면
+    ========================================================== -->
+    <section id="view-home" class="min-h-[75vh] flex flex-col items-center justify-center text-center">
+      <div class="glass-card rounded-3xl p-8 sm:p-12 max-w-2xl w-full relative overflow-hidden">
+        <div class="absolute -top-24 -right-24 w-64 h-64 bg-pink-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-24 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs sm:text-sm font-medium mb-6">
+          <span>✨ 1·2·3학년 &amp; 교무센터 10개 교과 프레임</span>
+        </div>
+
+        <h2 class="font-jua text-4xl sm:text-6xl leading-tight mb-4 bg-gradient-to-r from-white via-indigo-100 to-pink-200 bg-clip-text text-transparent">
+          교과 선생님과<br />인생 2컷 남기기!
+        </h2>
+
+        <p class="text-slate-300 text-sm sm:text-base max-w-lg mx-auto mb-8 leading-relaxed">
+          원하는 학년/교무센터와 교과 선생님 프레임을 고른 뒤, 총 <strong class="text-white">6장</strong>을 촬영하세요.<br />
+          그중 베스트 <strong class="text-pink-300">2장</strong>을 골라 스티커와 글씨로 꾸미고, <strong class="text-indigo-300">QR코드</strong>로 바로 가져갈 수 있어요!
+        </p>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left mb-9">
+          <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+            <div class="text-lg mb-1">🖼️</div>
+            <div class="text-xs font-bold text-white">1. 프레임 선택</div>
+            <div class="text-[11px] text-slate-400">학년·교과별 쌤 프레임</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+            <div class="text-lg mb-1">📷</div>
+            <div class="text-xs font-bold text-white">2. 6컷 연속 촬영</div>
+            <div class="text-[11px] text-slate-400">카운트다운 또는 터치 촬영</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+            <div class="text-lg mb-1">🎨</div>
+            <div class="text-xs font-bold text-white">3. 2컷 꾸미기</div>
+            <div class="text-[11px] text-slate-400">스티커 · 텍스트 · 이동/회전</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+            <div class="text-lg mb-1">📱</div>
+            <div class="text-xs font-bold text-white">4. QR코드 생성</div>
+            <div class="text-[11px] text-slate-400">폰으로 스캔 후 다운로드</div>
+          </div>
+        </div>
+
+        <button
+          id="start-btn"
+          onclick="goToStep('frame')"
+          class="w-full sm:w-auto px-10 py-4 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-400 hover:via-purple-400 hover:to-pink-400 text-white font-jua text-xl sm:text-2xl shadow-xl shadow-indigo-500/30 transform hover:-translate-y-0.5 active:translate-y-0 transition cursor-pointer"
+        >
+          🚀 시작하기
+        </button>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STEP 1: 프레임 선택 화면 (1학년, 2학년, 3학년, 교무센터 x 10교과)
+    ========================================================== -->
+    <section id="view-frame" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-pink-400">STEP 01 · FRAME SELECTION</span>
+          <h2 class="font-jua text-2xl sm:text-3xl text-white mt-1">교과 선생님 프레임을 골라주세요</h2>
+          <p class="text-sm text-slate-300 mt-1">소속(1·2·3학년, 교무센터)과 교과목을 선택하면 해당 선생님 프레임이 나타납니다.</p>
+        </div>
+        <button onclick="goToStep('home')" class="self-start sm:self-auto px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm text-slate-200 transition">
+          ← 이전으로
+        </button>
+      </div>
+
+      <!-- 1차 필터: 1학년, 2학년, 3학년, 교무센터 -->
+      <div class="glass-card rounded-2xl p-4 space-y-4">
+        <div class="mb-4">
+          <label for="teacher-search" class="text-xs font-bold text-slate-400 mb-2 block">선생님 성함으로 바로 검색</label>
+          <div class="relative">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">⌕</span>
+            <input id="teacher-search" type="search" oninput="searchTeachers(this.value)"
+              placeholder="선생님 성함 검색" autocomplete="off"
+              class="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-900/80 border border-white/15 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-pink-400" />
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">이름을 입력하면 해당 선생님의 프레임이 바로 표시됩니다.</p>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-slate-400 mb-2">① 학년 / 센터 선택</div>
+          <div id="division-tabs" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <!-- JS로 렌더링 -->
+          </div>
+        </div>
+
+        <!-- 2차 필터: 10개 교과목 (국어, 수학, 사회, 과학, 영어, 역사, 음악, 미술, 체육, 정보) -->
+        <div>
+          <div class="text-xs font-bold text-slate-400 mb-2">② 교과목 선택 (10과목)</div>
+          <div id="subject-tabs" class="flex flex-wrap gap-2">
+            <!-- JS로 렌더링 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 선택된 필터의 교과 선생님 프레임 목록 -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 id="frame-list-title" class="font-jua text-xl text-white"></h3>
+          <span id="frame-count-badge" class="text-xs px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30"></span>
+        </div>
+        <div id="frame-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <!-- JS로 프레임 카드 렌더링 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STEP 2: 사진 촬영 화면 (총 6장 촬영)
+    ========================================================== -->
+    <section id="view-camera" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-indigo-400">STEP 02 · SHOOT 6 CUTS</span>
+          <h2 class="font-jua text-2xl sm:text-3xl text-white mt-1">
+            총 6장의 사진을 찍어보세요 (<span id="shot-progress-text" class="text-pink-400">0 / 6</span>)
+          </h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="goToStep('frame')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm text-slate-200 transition">
+            ← 프레임 다시 고르기
+          </button>
+          <button id="proceed-to-select-btn" onclick="goToStep('decorate')" disabled class="px-5 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-lg transition">
+            6장 완료! 꾸미러 가기 →
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- 좌측: 라이브 카메라 + 실시간 프레임 미리보기 -->
+        <div class="lg:col-span-7 glass-card rounded-3xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span id="active-frame-badge" class="px-3 py-1.5 rounded-full bg-indigo-500/25 border border-indigo-400/40 text-indigo-100 font-bold"></span>
+            <div class="flex items-center gap-2">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 cursor-pointer select-none">
+                <input type="checkbox" id="show-frame-overlay" checked class="accent-pink-500 rounded" />
+                <span>프레임 가이드 표시</span>
+              </label>
+              <button onclick="switchCameraFacing()" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 transition">
+                🔄 카메라 전환
+              </button>
+            </div>
+          </div>
+
+          <!-- 카메라 뷰포트 (4:3 비율) -->
+          <div class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-black border border-white/15 shadow-inner">
+            <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover mirror-video"></video>
+
+            <!-- 카메라 미연결/오류 시 사진 파일 업로드 폴백 -->
+            <div id="camera-fallback" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-900/95">
+              <div class="text-4xl mb-3">📷</div>
+              <p class="font-bold text-white mb-1">카메라를 사용할 수 없거나 권한이 거부되었습니다</p>
+              <p class="text-xs text-slate-400 max-w-sm mb-4">
+                브라우저 카메라 권한을 허용하거나, 아래 버튼으로 기기의 사진을 선택해 촬영(6컷)을 진행할 수 있습니다.
+              </p>
+              <div class="flex flex-wrap justify-center gap-2">
+                <button onclick="initCamera()" class="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold">
+                  카메라 다시 연결
+                </button>
+                <label class="px-4 py-2 rounded-xl bg-pink-500 hover:bg-pink-400 text-white text-xs font-bold cursor-pointer">
+                  사진 파일로 추가하기
+                  <input type="file" id="fallback-file-input" accept="image/*" multiple class="hidden" onchange="handleFallbackFiles(event)" />
+                </label>
+              </div>
+            </div>
+
+            <!-- 실시간 프레임 오버레이 미리보기 -->
+            <div id="camera-frame-overlay" class="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 sm:p-4 border-[6px] border-dashed border-pink-400/70 rounded-2xl transition-opacity">
+              <div id="overlay-top-banner" class="px-3 py-1.5 rounded-xl text-white text-xs sm:text-sm font-jua flex items-center justify-between shadow"></div>
+              <div id="overlay-bottom-banner" class="px-3 py-1.5 rounded-xl text-white text-xs sm:text-sm font-jua flex items-center justify-between shadow"></div>
+            </div>
+
+            <!-- 카운트다운 숫자 -->
+            <div id="countdown-display" class="hidden absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-[2px]">
+              <span id="countdown-number" class="font-jua text-7xl sm:text-8xl text-white drop-shadow-[0_6px_24px_rgba(236,72,153,0.9)]">3</span>
+            </div>
+
+            <!-- 셔터 플래시 -->
+            <div id="shutter-flash" class="pointer-events-none hidden absolute inset-0 bg-white"></div>
+          </div>
+
+          <!-- 촬영 컨트롤 버튼 -->
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2 text-xs text-slate-300">
+              <span>타이머:</span>
+              <button data-timer="0" onclick="setTimerMode(0)" class="timer-btn px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20">즉시</button>
+              <button data-timer="5" onclick="setTimerMode(5)" class="timer-btn px-2.5 py-1 rounded-lg bg-indigo-500 text-white font-bold">5초</button>
+            </div>
+
+            <div class="flex items-center gap-3 w-full sm:w-auto justify-end">
+              <button
+                id="capture-btn"
+                onclick="triggerCapture()"
+                class="flex-1 sm:flex-initial px-7 py-3.5 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 text-white font-jua text-lg shadow-lg shadow-pink-500/30 active:scale-95 transition cursor-pointer"
+              >
+                📸 사진 찍기 (<span id="capture-btn-count">1/6</span>)
+              </button>
+              <button
+                id="auto-6-btn"
+                onclick="startAutoSixShots()"
+                class="px-4 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+                title="5초 카운트다운 후 2초 쉬고 다음 컷을 촬영합니다"
+              >
+                ⚡ 6컷 연속촬영
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측: 촬영된 6장 갤러리 -->
+        <div class="lg:col-span-5 glass-card rounded-3xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-jua text-lg text-white">촬영된 컷 목록 (총 6장)</h3>
+            <button onclick="retakeAllShots()" class="text-xs text-rose-300 hover:text-rose-200 underline">
+              전체 다시 찍기
+            </button>
+          </div>
+
+          <div id="captured-6-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3">
+            <!-- JS로 6개 슬롯 렌더링 -->
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-400/20 text-xs text-indigo-100 leading-relaxed">
+            💡 <strong>안내:</strong> 총 6장을 모두 찍거나, 마음에 드는 컷을 골라 다음 단계에서 <strong>베스트 2컷</strong>을 선택해 꾸밀 수 있어요. (6장 촬영 시 바로 꾸미기로 넘어갈 수 있습니다!)
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STEP 3: 6장 중 2장 선택 & 2컷 프레임 꾸미기 화면
+    ========================================================== -->
+    <section id="view-decorate" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-pink-400">STEP 03 · PICK 2 &amp; DECORATE</span>
+          <h2 class="font-jua text-2xl sm:text-3xl text-white mt-1">6장 중 2장을 고르고 나만의 2컷으로 꾸며요!</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="goToStep('camera')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm text-slate-200 transition">
+            ← 다시 찍기
+          </button>
+          <button
+            id="finish-decorate-btn"
+            onclick="exportAndGenerateQR()"
+            class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-500 hover:from-emerald-400 hover:to-indigo-400 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+          >
+            ✨ 완성하고 QR 만들기 →
+          </button>
+        </div>
+      </div>
+
+      <!-- 상단: 6장 중 2장 선택 바 -->
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-sm font-bold text-white">
+            ① 6장 중 2장 선택하기 <span id="selected-2-counter" class="ml-2 text-xs px-2.5 py-0.5 rounded-full bg-pink-500/25 text-pink-200">0 / 2 선택됨</span>
+          </div>
+          <span class="text-xs text-slate-400">첫 번째 선택이 위(1컷), 두 번째 선택이 아래(2컷)에 들어갑니다.</span>
+        </div>
+        <div id="pick-from-6-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+          <!-- JS로 6장 선택 카드 렌더링 -->
+        </div>
+      </div>
+
+      <!-- 하단: 2컷 프레임 캔버스 + 스티커/텍스트 꾸미기 도구 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- 캔버스 프리뷰 (2컷 세로형 포토부스 프레임) -->
+        <div class="lg:col-span-6 glass-card rounded-3xl p-4 sm:p-6 flex flex-col items-center">
+          <div class="w-full flex items-center justify-between text-xs text-slate-300 mb-3">
+            <span>2컷 완성 미리보기 (스티커·글씨를 드래그해 움직이세요)</span>
+            <button onclick="clearAllDecorations()" class="text-rose-300 hover:text-rose-200">꾸미기 초기화</button>
+          </div>
+
+          <!-- 인터랙티브 2컷 프레임 스테이지 -->
+          <div
+            id="photostrip-stage"
+            class="relative w-full max-w-[360px] aspect-[2/3] rounded-2xl overflow-hidden shadow-2xl select-none border-4 border-white/20"
+          >
+            <!-- Canvas로 실시간 합성 렌더링 -->
+            <canvas id="photostrip-canvas" width="720" height="1080" class="w-full h-full block"></canvas>
+
+            <!-- 드래그 가능한 스티커/텍스트 오버레이 레이어 -->
+            <canvas id="handwriting-canvas" width="720" height="1080"
+              class="absolute inset-0 w-full h-full pointer-events-auto"
+              style="z-index:1; touch-action:none; cursor:crosshair;"></canvas>
+            <div id="decoration-layer" class="absolute inset-0" style="z-index:2; pointer-events:none;"></div>
+          </div>
+        </div>
+
+        <!-- 꾸미기 도구 패널 -->
+        <div class="lg:col-span-6 glass-card rounded-3xl p-4 sm:p-6 space-y-5">
+          <!-- 스티커 추가 -->
+          <div>
+            <h3 class="font-bold text-sm text-white mb-2.5">② 스티커 붙이기 (탭하면 추가됨)</h3>
+            <div id="sticker-palette" class="grid grid-cols-6 sm:grid-cols-8 gap-2">
+              <!-- JS로 스티커 버튼 렌더링 -->
+            </div>
+          </div>
+
+          <!-- 손글씨 그리기 도구 -->
+          <div class="space-y-3 pt-2 border-t border-white/10">
+            <h3 class="font-bold text-sm text-white">③ 사진에 손글씨 쓰기</h3>
+            <p class="text-xs text-slate-400">사진 위에 손가락이나 마우스로 직접 글씨와 그림을 그려보세요.</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs text-slate-300" for="draw-color">펜 색상</label>
+              <input id="draw-color" type="color" value="#ffffff" class="w-10 h-9 rounded cursor-pointer bg-transparent" />
+              <label class="text-xs text-slate-300 ml-2" for="draw-size">굵기</label>
+              <input id="draw-size" type="range" min="2" max="24" value="7" class="w-28 accent-pink-500" />
+              <span id="draw-size-label" class="text-xs text-slate-300">7</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="setDrawColor('#ffffff')" class="w-7 h-7 rounded-full bg-white border border-slate-400" aria-label="흰색"></button>
+              <button onclick="setDrawColor('#fde047')" class="w-7 h-7 rounded-full bg-yellow-300" aria-label="노란색"></button>
+              <button onclick="setDrawColor('#f472b6')" class="w-7 h-7 rounded-full bg-pink-400" aria-label="분홍색"></button>
+              <button onclick="setDrawColor('#38bdf8')" class="w-7 h-7 rounded-full bg-sky-400" aria-label="하늘색"></button>
+              <button onclick="setDrawColor('#4ade80')" class="w-7 h-7 rounded-full bg-green-400" aria-label="초록색"></button>
+              <button onclick="setDrawColor('#a78bfa')" class="w-7 h-7 rounded-full bg-violet-400" aria-label="보라색"></button>
+              <button onclick="undoDrawing()" class="ml-auto px-3 py-1.5 rounded-lg bg-white/10 text-xs text-white">한 획 취소</button>
+              <button onclick="clearDrawing()" class="px-3 py-1.5 rounded-lg bg-rose-500/20 text-xs text-rose-200">손글씨 지우기</button>
+            </div>
+          </div>
+
+          <!-- 선택된 요소 조작 (크기/회전/삭제) -->
+          <div id="selected-item-controls" class="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span id="selected-item-label" class="text-xs font-bold text-indigo-200">선택된 스티커/글씨 없음</span>
+              <button onclick="deleteSelectedDecoration()" class="text-xs px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 transition">
+                삭제
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label class="text-slate-400 block mb-1">크기 조절</label>
+                <input id="item-scale-slider" type="range" min="0.5" max="2.4" step="0.1" value="1" oninput="updateSelectedItemTransform()" class="w-full accent-pink-500" />
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">회전 각도</label>
+                <input id="item-rotate-slider" type="range" min="-45" max="45" step="3" value="0" oninput="updateSelectedItemTransform()" class="w-full accent-indigo-500" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         STEP 4: 완성 사진 & QR코드 화면
+    ========================================================== -->
+    <section id="view-qr" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">STEP 04 · COMPLETE &amp; QR CODE</span>
+          <h2 class="font-jua text-2xl sm:text-3xl text-white mt-1">완성된 2컷 사진과 QR코드가 준비됐어요!</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="goToStep('decorate')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-sm text-slate-200 transition">
+            ← 더 꾸미기
+          </button>
+          <button onclick="resetPhotobooth()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-pink-500 text-white font-bold text-sm shadow-lg transition cursor-pointer">
+            새로 촬영하기
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+        <!-- 완성된 이미지 프리뷰 -->
+        <div class="md:col-span-6 glass-card rounded-3xl p-5 flex flex-col items-center">
+          <img id="final-result-image" src="" alt="완성된 2컷 사진" class="w-full max-w-[340px] rounded-2xl shadow-2xl border border-white/20" />
+          <a
+            id="direct-download-link"
+            href="#"
+            download="교과선생님_2컷사진.png"
+            class="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-bold text-white transition"
+          >
+            💾 기기에 바로 다운로드
+          </a>
+        </div>
+
+        <!-- QR코드 카드 -->
+        <div class="md:col-span-6 glass-card rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center space-y-4">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">
+            <span>📱 스마트폰으로 스캔하세요</span>
+          </div>
+
+          <h3 class="font-jua text-2xl text-white">내 폰으로 사진 가져오기</h3>
+          <p id="qr-status-text" class="text-xs sm:text-sm text-slate-300 max-w-sm">
+            Google Drive에 업로드 중이거나 QR코드를 생성하고 있습니다...
+          </p>
+
+          <!-- QR코드 출력 박스 -->
+          <div class="p-4 rounded-2xl bg-white shadow-xl flex items-center justify-center min-w-[216px] min-h-[216px]">
+            <div id="qrcode-container"></div>
+          </div>
+
+          <div id="drive-link-box" class="hidden w-full max-w-sm p-3 rounded-xl bg-slate-900/80 border border-white/10 text-left space-y-1">
+            <div class="text-[11px] text-slate-400">공유 / 다운로드 링크</div>
+            <a id="drive-external-url" href="#" target="_blank" rel="noopener noreferrer" class="text-xs text-indigo-300 hover:underline break-all block"></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /* =========================================================================
+       1. 교과 선생님 프레임 데이터 구성
+          구분: 1학년, 2학년, 3학년, 교무센터
+          교과: 국어, 수학, 사회, 과학, 영어, 역사, 음악, 미술, 체육, 정보
+    ========================================================================= */
+    const DIVISIONS = ['1학년', '2학년', '3학년', '교무센터'];
+    const SUBJECTS = ['국어', '수학', '사회', '과학', '영어', '역사', '음악', '미술', '체육', '정보'];
+
+    // 교과별 테마 컬러 & 이모지
+    const SUBJECT_STYLES = {
+      '국어': { emoji: '📖', grad: 'from-rose-500 to-orange-400', hex1: '#f43f5e', hex2: '#fb923c', bgLight: '#fff1f2' },
+      '수학': { emoji: '📐', grad: 'from-blue-600 to-indigo-500', hex1: '#2563eb', hex2: '#6366f1', bgLight: '#eff6ff' },
+      '사회': { emoji: '🌍', grad: 'from-emerald-600 to-teal-500', hex1: '#059669', hex2: '#14b8a6', bgLight: '#ecfdf5' },
+      '과학': { emoji: '🔬', grad: 'from-cyan-600 to-blue-500', hex1: '#0891b2', hex2: '#3b82f6', bgLight: '#ecfeff' },
+      '영어': { emoji: '🅰️', grad: 'from-purple-600 to-pink-500', hex1: '#9333ea', hex2: '#ec4899', bgLight: '#faf5ff' },
+      '역사': { emoji: '🏛️', grad: 'from-amber-700 to-yellow-600', hex1: '#b45309', hex2: '#ca8a04', bgLight: '#fffbeb' },
+      '음악': { emoji: '🎵', grad: 'from-fuchsia-600 to-purple-500', hex1: '#c026d3', hex2: '#a855f7', bgLight: '#fdf4ff' },
+      '미술': { emoji: '🎨', grad: 'from-pink-500 to-amber-400', hex1: '#ec4899', hex2: '#fbbf24', bgLight: '#fdf2f8' },
+      '체육': { emoji: '⚽', grad: 'from-lime-600 to-emerald-500', hex1: '#65a30d', hex2: '#10b981', bgLight: '#f7fee7' },
+      '정보': { emoji: '💻', grad: 'from-indigo-600 to-cyan-500', hex1: '#4f46e5', hex2: '#06b6d4', bgLight: '#eef2ff' }
+    };
+
+    // 학년/교무센터별 대표 선생님 이름 풀 (원하는 실제 선생님 성함으로 자유롭게 수정 가능)
+    const TEACHER_NAMES = {
+      '1학년': {
+        '국어': '김하늘 선생님', '수학': '이도윤 선생님', '사회': '박서준 선생님', '과학': '최지우 선생님', '영어': '정민준 선생님',
+        '역사': '강서연 선생님', '음악': '조은우 선생님', '미술': '윤채원 선생님', '체육': '장시우 선생님', '정보': '임주원 선생님'
+      },
+      '2학년': {
+        '국어': '한예준 선생님', '수학': '오수아 선생님', '사회': '서지호 선생님', '과학': '신하윤 선생님', '영어': '권준서 선생님',
+        '역사': '황지민 선생님', '음악': '안다은 선생님', '미술': '송현우 선생님', '체육': '류태양 선생님', '정보': '전유진 선생님'
+      },
+      '3학년': {
+        '국어': '홍민성 선생님', '수학': '문서현 선생님', '사회': '양건우 선생님', '과학': '손아린 선생님', '영어': '배준혁 선생님',
+        '역사': '백지안 선생님', '음악': '허도현 선생님', '미술': '남소율 선생님', '체육': '심재윤 선생님', '정보': '노승현 선생님'
+      },
+      '교무센터': {
+        '국어': '고은지 선생님', '수학': '곽현수 선생님', '사회': '성민지 선생님', '과학': '차정우 선생님', '영어': '주예나 선생님',
+        '역사': '우진혁 선생님', '음악': '진서아 선생님', '미술': '나채은 선생님', '체육': '변동현 선생님', '정보': '천지훈 선생님'
+      }
+    };
+
+    // 각 (학년/교무센터 x 교과) 조합마다 2가지 디자인 프레임(A타입, B타입)을 생성하여 총 80개 프레임 제공
+    const ALL_FRAMES = [];
+    DIVISIONS.forEach((division) => {
+      SUBJECTS.forEach((subject) => {
+        const teacherName = TEACHER_NAMES[division][subject];
+        const style = SUBJECT_STYLES[subject];
+
+        ALL_FRAMES.push({
+          id: `${division}-${subject}-A`,
+          division,
+          subject,
+          teacherName,
+          variantName: '클래식 포토부스',
+          emoji: style.emoji,
+          grad: style.grad,
+          hex1: style.hex1,
+          hex2: style.hex2,
+          bgLight: style.bgLight,
+          tagline: `${division} ${subject} ${teacherName}과 함께하는 2컷!`
+        });
+
+        ALL_FRAMES.push({
+          id: `${division}-${subject}-B`,
+          division,
+          subject,
+          teacherName,
+          variantName: '트렌디 네온 팝',
+          emoji: style.emoji,
+          grad: style.grad,
+          hex1: style.hex2,
+          hex2: style.hex1,
+          bgLight: style.bgLight,
+          tagline: `오늘의 ${subject} 찰칵 · ${teacherName}`
+        });
+      });
+    });
+
+    /* =========================================================================
+       2. 애플리케이션 전역 상태
+    ========================================================================= */
+    const state = {
+      currentStep: 'home',
+      selectedDivision: '1학년',
+      selectedSubject: '국어',
+      selectedFrame: null,
+      cameraStream: null,
+      facingMode: 'user',
+      timerSeconds: 5,
+      isCapturing: false,
+      capturedPhotos: [], // 최대 6장 (base64 dataURL)
+      selectedForTwoCut: [], // capturedPhotos의 인덱스 배열 (최대 2개)
+      decorations: [], // sticker elements\n      handwriting: [], // freehand pen strokes
+      selectedDecorationId: null,
+      textColor: '#ffffff',
+      textFont: 'Jua'
+    };
+
+    const STICKERS = ['❤️', '💖', '⭐', '🌟', '🎉', '🎊', '🔥', '💯', '👑', '🕶️', '✌️', '👍', '📚', '✏️', '🎓', '🍀'];
+
+    /* =========================================================================
+       3. 유틸리티 및 화면 전환
+    ========================================================================= */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bgClass =
+        type === 'error'
+          ? 'bg-rose-600/95 text-white'
+          : type === 'success'
+          ? 'bg-emerald-600/95 text-white'
+          : 'bg-slate-800/95 text-slate-100 border border-white/15';
+
+      el.className = `${bgClass} px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium shadow-2xl backdrop-blur-md transition-all`;
+      el.textContent = message;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 250);
+      }, 2600);
+    }
+
+    function goToStep(stepName) {
+      // 꾸미기 단계 진입 시 6장 중 최소 2장이 있는지 확인(6장 미완성 시 안내 후 자동 보완 옵션 제공)
+      if (stepName === 'decorate' && state.capturedPhotos.length < 2) {
+        showToast('최소 2장 이상의 사진을 먼저 촬영해 주세요!', 'error');
+        return;
+      }
+
+      state.currentStep = stepName;
+
+      // 뷰 토글
+      ['home', 'frame', 'camera', 'decorate', 'qr'].forEach((s) => {
+        const viewEl = document.getElementById(`view-${s}`);
+        if (viewEl) viewEl.classList.toggle('hidden', s !== stepName);
+      });
+
+      // 헤더 버튼 및 단계 표시 업데이트
+      document.getElementById('header-reset-btn').classList.toggle('hidden', stepName === 'home');
+      document.querySelectorAll('.step-pill').forEach((pill) => {
+        const pStep = pill.getAttribute('data-step');
+        const active = pStep === stepName;
+        pill.className = `step-pill px-3 py-1 rounded-full transition ${
+          active
+            ? 'bg-gradient-to-r from-indigo-500 to-pink-500 text-white font-bold shadow'
+            : 'bg-white/5 text-slate-400'
+        }`;
+      });
+
+      // 단계별 초기화 작업
+      if (stepName === 'frame') {
+        stopCamera();
+        renderFrameFilterTabs();
+        renderFrameGrid();
+      } else if (stepName === 'camera') {
+        if (!state.selectedFrame) {
+          state.selectedFrame = ALL_FRAMES[0];
+        }
+        setupCameraView();
+        initCamera();
+      } else if (stepName === 'decorate') {
+        stopCamera();
+        setupDecorateView();
+      } else if (stepName === 'qr') {
+        stopCamera();
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetPhotobooth() {
+      stopCamera();
+      state.capturedPhotos = [];
+      state.selectedForTwoCut = [];
+      state.decorations = [];
+      state.handwriting = [];
+      state.selectedDecorationId = null;
+      state.isCapturing = false;
+      goToStep('home');
+      showToast('포토부스가 초기화되었습니다.', 'info');
+    }
+
+    /* =========================================================================
+       4. STEP 1: 프레임 선택 로직
+    ========================================================================= */
+    function renderFrameFilterTabs() {
+      // 1학년, 2학년, 3학년, 교무센터 탭
+      const divContainer = document.getElementById('division-tabs');
+      divContainer.innerHTML = DIVISIONS.map((div) => {
+        const isSelected = state.selectedDivision === div;
+        const icon = div === '교무센터' ? '🏫' : '🎒';
+        return `
+          <button
+            onclick="selectDivision('${div}')"
+            class="px-4 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer ${
+              isSelected
+                ? 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white shadow-lg shadow-indigo-500/25'
+                : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
+            }"
+          >
+            <span>${icon}</span>
+            <span>${div}</span>
+          </button>
+        `;
+      }).join('');
+
+      // 10개 교과 탭
+      const subjContainer = document.getElementById('subject-tabs');
+      subjContainer.innerHTML = SUBJECTS.map((subj) => {
+        const isSelected = state.selectedSubject === subj;
+        const st = SUBJECT_STYLES[subj];
+        return `
+          <button
+            onclick="selectSubject('${subj}')"
+            class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              isSelected
+                ? `bg-gradient-to-r ${st.grad} text-white shadow-md scale-[1.02]`
+                : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
+            }"
+          >
+            <span>${st.emoji}</span>
+            <span>${subj}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectDivision(div) {
+      state.selectedDivision = div;
+      renderFrameFilterTabs();
+      renderFrameGrid();
+    }
+
+    function selectSubject(subj) {
+      state.selectedSubject = subj;
+      renderFrameFilterTabs();
+      renderFrameGrid();
+    }
+
+    function searchTeachers(query) {
+      const q = String(query || '').trim().replace(/선생님/g, '').replace(/쌤/g, '').toLowerCase();
+      if (!q) {
+        renderFrameFilterTabs();
+        renderFrameGrid();
+        return;
+      }
+      const matches = ALL_FRAMES.filter((f) =>
+        f.teacherName.toLowerCase().replace(/선생님/g, '').includes(q)
+      );
+      document.getElementById('frame-list-title').textContent = `“${query}” 검색 결과`;
+      document.getElementById('frame-count-badge').textContent = `${matches.length}개 프레임`;
+      const grid = document.getElementById('frame-grid');
+      if (!matches.length) {
+        grid.innerHTML = '<p class="col-span-full text-center text-sm text-slate-400 py-8">검색한 이름의 선생님 프레임을 찾지 못했어요.</p>';
+        return;
+      }
+      grid.innerHTML = matches.map((frame) => {
+        const isCurrent = state.selectedFrame && state.selectedFrame.id === frame.id;
+        return `
+          <div class="glass-card rounded-2xl p-4 flex flex-col justify-between border ${isCurrent ? 'border-pink-400 ring-2 ring-pink-400/40' : 'border-white/10'}">
+            <div class="rounded-xl p-3 mb-4 bg-gradient-to-br ${frame.grad} text-white">
+              <div class="text-xs font-bold mb-2">${frame.division} · ${frame.subject}</div>
+              <div class="bg-white/95 text-slate-800 rounded-lg p-5 text-center font-bold">${frame.teacherName}</div>
+            </div>
+            <div class="font-jua text-lg text-white">${frame.teacherName}</div>
+            <p class="text-xs text-slate-300 mt-1 mb-4">${frame.division} · ${frame.subject} · ${frame.variantName}</p>
+            <button onclick="chooseFrameAndShoot('${frame.id}')" class="w-full py-2.5 rounded-xl bg-gradient-to-r ${frame.grad} text-white font-bold text-sm">이 프레임으로 촬영하기 →</button>
+          </div>`;
+      }).join('');
+    }
+
+    function renderFrameGrid() {
+      const searchInput = document.getElementById('teacher-search');
+      if (searchInput && searchInput.value.trim()) {
+        searchTeachers(searchInput.value);
+        return;
+      }
+      const filtered = ALL_FRAMES.filter(
+        (f) => f.division === state.selectedDivision && f.subject === state.selectedSubject
+      );
+
+      document.getElementById('frame-list-title').textContent =
+        `${state.selectedDivision} · ${state.selectedSubject} 선생님 프레임`;
+      document.getElementById('frame-count-badge').textContent = `${filtered.length}종 프레임`;
+
+      const grid = document.getElementById('frame-grid');
+      grid.innerHTML = filtered
+        .map((frame) => {
+          const isCurrent = state.selectedFrame && state.selectedFrame.id === frame.id;
+          return `
+            <div class="glass-card rounded-2xl p-4 flex flex-col justify-between border ${
+              isCurrent ? 'border-pink-400 ring-2 ring-pink-400/40' : 'border-white/10'
+            } hover:border-white/25 transition">
+              <!-- 2컷 프레임 미리보기 그래픽 -->
+              <div class="rounded-xl p-3 mb-4 bg-gradient-to-br ${frame.grad} text-white shadow-inner">
+                <div class="flex items-center justify-between text-[11px] font-bold opacity-95 mb-2">
+                  <span>${frame.emoji} ${frame.division} ${frame.subject}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-black/25">${frame.variantName}</span>
+                </div>
+
+                <!-- 2컷 슬롯 목업 -->
+                <div class="bg-white/95 text-slate-800 rounded-lg p-2 space-y-1.5 shadow">
+                  <div class="h-14 rounded bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-500">
+                    CUT 01 · ${frame.teacherName}
+                  </div>
+                  <div class="h-14 rounded bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-500">
+                    CUT 02 · ${frame.subject} 타임
+                  </div>
+                  <div class="pt-1 flex items-center justify-between text-[11px] font-jua px-1" style="color:${frame.hex1}">
+                    <span>👨‍🏫 ${frame.teacherName}</span>
+                    <span>2-CUT STUDIO</span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="font-jua text-lg text-white">${frame.teacherName}</div>
+                <p class="text-xs text-slate-300 mt-0.5 mb-4">${frame.tagline}</p>
+                <button
+                  onclick="chooseFrameAndShoot('${frame.id}')"
+                  class="w-full py-2.5 rounded-xl bg-gradient-to-r ${frame.grad} hover:opacity-95 text-white font-bold text-sm shadow-lg transition cursor-pointer"
+                >
+                  이 프레임으로 촬영하기 →
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function chooseFrameAndShoot(frameId) {
+      const found = ALL_FRAMES.find((f) => f.id === frameId);
+      if (!found) return;
+      state.selectedFrame = found;
+      // 새 프레임 선택 시 기존 6장 촬영 초기화 여부 확인 대신 깔끔하게 새 촬영 준비
+      state.capturedPhotos = [];
+      state.selectedForTwoCut = [];
+      state.decorations = [];
+      state.handwriting = [];
+      goToStep('camera');
+    }
+
+    /* =========================================================================
+       5. STEP 2: 카메라 촬영 (총 6장)
+    ========================================================================= */
+    function setupCameraView() {
+      const frame = state.selectedFrame;
+      document.getElementById('active-frame-badge').textContent =
+        `${frame.emoji} ${frame.division} · ${frame.subject} · ${frame.teacherName} (${frame.variantName})`;
+
+      const topBanner = document.getElementById('overlay-top-banner');
+      const bottomBanner = document.getElementById('overlay-bottom-banner');
+      topBanner.style.background = `linear-gradient(90deg, ${frame.hex1}, ${frame.hex2})`;
+      bottomBanner.style.background = `linear-gradient(90deg, ${frame.hex2}, ${frame.hex1})`;
+      topBanner.innerHTML = `<span>${frame.emoji} ${frame.division} ${frame.subject}</span><span>${frame.variantName}</span>`;
+      bottomBanner.innerHTML = `<span>👨‍🏫 ${frame.teacherName}</span><span>총 6컷 중 베스트 2컷!</span>`;
+
+      const overlayCheckbox = document.getElementById('show-frame-overlay');
+      const overlayEl = document.getElementById('camera-frame-overlay');
+      overlayCheckbox.onchange = () => {
+        overlayEl.style.opacity = overlayCheckbox.checked ? '1' : '0';
+      };
+
+      renderCaptured6Grid();
+    }
+
+    async function initCamera() {
+      stopCamera();
+      const video = document.getElementById('camera-video');
+      const fallback = document.getElementById('camera-fallback');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        fallback.classList.remove('hidden');
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: state.facingMode,
+            width: { ideal: 1280 },
+            height: { ideal: 960 }
+          },
+          audio: false
+        });
+        state.cameraStream = stream;
+        video.srcObject = stream;
+        video.classList.toggle('mirror-video', state.facingMode === 'user');
+        fallback.classList.add('hidden');
+      } catch (err) {
+        fallback.classList.remove('hidden');
+        showToast('카메라 접근이 제한되어 사진 파일 업로드 모드로 전환되었습니다.', 'info');
+      }
+    }
+
+    function stopCamera() {
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach((track) => track.stop());
+        state.cameraStream = null;
+      }
+    }
+
+    function switchCameraFacing() {
+      state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+      initCamera();
+    }
+
+    function setTimerMode(sec) {
+      state.timerSeconds = sec;
+      document.querySelectorAll('.timer-btn').forEach((btn) => {
+        const val = Number(btn.getAttribute('data-timer'));
+        btn.className = `timer-btn px-2.5 py-1 rounded-lg text-xs transition ${
+          val === sec ? 'bg-indigo-500 text-white font-bold' : 'bg-white/10 hover:bg-white/20 text-slate-200'
+        }`;
+      });
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function runCountdown(seconds) {
+      if (seconds <= 0) return;
+      const cdBox = document.getElementById('countdown-display');
+      const cdNum = document.getElementById('countdown-number');
+      cdBox.classList.remove('hidden');
+
+      for (let i = seconds; i > 0; i--) {
+        cdNum.textContent = i;
+        await sleep(1000);
+      }
+      cdBox.classList.add('hidden');
+    }
+
+    function triggerShutterFlash() {
+      const flash = document.getElementById('shutter-flash');
+      flash.classList.remove('hidden', 'flash-active');
+      void flash.offsetWidth;
+      flash.classList.add('hidden', 'flash-active');
+      flash.classList.remove('hidden');
+      setTimeout(() => flash.classList.add('hidden'), 360);
+    }
+
+    function snapSinglePhotoFromVideo() {
+      const video = document.getElementById('camera-video');
+      if (!state.cameraStream || video.readyState < 2) {
+        return null;
+      }
+
+      const canvas = document.createElement('canvas');
+      const targetW = 800;
+      const targetH = 600;
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+
+      // 전면 카메라일 경우 좌우 반전 보정
+      if (state.facingMode === 'user') {
+        ctx.translate(targetW, 0);
+        ctx.scale(-1, 1);
+      }
+
+      // 4:3 센터 크롭 드로잉
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const targetRatio = targetW / targetH;
+      const videoRatio = vw / vh;
+
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (videoRatio > targetRatio) {
+        sw = vh * targetRatio;
+        sx = (vw - sw) / 2;
+      } else {
+        sh = vw / targetRatio;
+        sy = (vh - sh) / 2;
+      }
+
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+      triggerShutterFlash();
+      return canvas.toDataURL('image/jpeg', 0.9);
+    }
+
+    async function triggerCapture() {
+      if (state.isCapturing) return;
+      if (state.capturedPhotos.length >= 6) {
+        showToast('이미 6장을 모두 촬영했습니다! 다음 단계로 이동해 2장을 골라보세요.', 'success');
+        return;
+      }
+
+      state.isCapturing = true;
+      try {
+        await runCountdown(state.timerSeconds);
+        const dataUrl = snapSinglePhotoFromVideo();
+        if (!dataUrl) {
+          document.getElementById('camera-fallback').classList.remove('hidden');
+          showToast('카메라 영상이 준비되지 않았습니다. 파일 업로드를 이용해 주세요.', 'error');
+          return;
+        }
+
+        state.capturedPhotos.push(dataUrl);
+        renderCaptured6Grid();
+        const cdBox = document.getElementById('countdown-display');
+        const cdNum = document.getElementById('countdown-number');
+        cdBox.classList.remove('hidden');
+        cdNum.textContent = '찰칵!';
+        await sleep(650);
+        cdBox.classList.add('hidden');
+        showToast(`${state.capturedPhotos.length}번째 컷 촬영 완료!`, 'success');
+      } finally {
+        state.isCapturing = false;
+      }
+    }
+
+    async function startAutoSixShots() {
+      if (state.isCapturing) return;
+      state.isCapturing = true;
+      showToast('5초 카운트다운으로 6컷 연속 촬영을 시작합니다!', 'info');
+
+      try {
+        while (state.capturedPhotos.length < 6) {
+          await runCountdown(5);
+          const dataUrl = snapSinglePhotoFromVideo();
+          if (!dataUrl) {
+            document.getElementById('camera-fallback').classList.remove('hidden');
+            break;
+          }
+          state.capturedPhotos.push(dataUrl);
+          renderCaptured6Grid();
+          const cdBox = document.getElementById('countdown-display');
+          const cdNum = document.getElementById('countdown-number');
+          cdBox.classList.remove('hidden');
+          cdNum.textContent = '찰칵!';
+          if (state.capturedPhotos.length < 6) {
+            await sleep(2000);
+            cdBox.classList.add('hidden');
+          } else {
+            await sleep(700);
+            cdBox.classList.add('hidden');
+          }
+        }
+        if (state.capturedPhotos.length >= 6) {
+          showToast('6장 촬영 완료! 이제 2장을 골라 꾸며보세요.', 'success');
+        }
+      } finally {
+        state.isCapturing = false;
+      }
+    }
+
+    function handleFallbackFiles(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+
+      files.forEach((file) => {
+        if (state.capturedPhotos.length >= 6) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          if (state.capturedPhotos.length < 6 && e.target.result) {
+            state.capturedPhotos.push(e.target.result);
+            renderCaptured6Grid();
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+      event.target.value = '';
+    }
+
+    function deleteCapturedShot(index) {
+      state.capturedPhotos.splice(index, 1);
+      renderCaptured6Grid();
+    }
+
+    function retakeAllShots() {
+      state.capturedPhotos = [];
+      state.selectedForTwoCut = [];
+      renderCaptured6Grid();
+      showToast('6컷을 모두 비웠습니다. 다시 촬영해 주세요.', 'info');
+    }
+
+    function renderCaptured6Grid() {
+      const count = state.capturedPhotos.length;
+      document.getElementById('shot-progress-text').textContent = `${count} / 6`;
+      document.getElementById('capture-btn-count').textContent = `${Math.min(count + 1, 6)}/6`;
+
+      const nextBtn = document.getElementById('proceed-to-select-btn');
+      nextBtn.disabled = count < 2;
+      nextBtn.textContent =
+        count >= 6
+          ? '6장 완료! 꾸미러 가기 →'
+          : count >= 2
+          ? `현재 ${count}장 · 꾸미러 가기 →`
+          : '6장 완료! 꾸미러 가기 →';
+
+      const grid = document.getElementById('captured-6-grid');
+      let html = '';
+      for (let i = 0; i < 6; i++) {
+        const photo = state.capturedPhotos[i];
+        if (photo) {
+          html += `
+            <div class="relative aspect-[4/3] rounded-xl overflow-hidden border border-white/20 group bg-slate-900">
+              <img src="${photo}" alt="촬영 ${i + 1}컷" class="w-full h-full object-cover" />
+              <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-black/65 text-[10px] font-bold text-white">
+                #${i + 1}
+              </span>
+              <button
+                onclick="deleteCapturedShot(${i})"
+                class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/90 text-white text-xs flex items-center justify-center opacity-90 hover:opacity-100"
+                title="삭제"
+              >
+                ✕
+              </button>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="aspect-[4/3] rounded-xl border border-dashed border-white/15 bg-white/[0.03] flex flex-col items-center justify-center text-slate-500 text-xs">
+              <span class="font-bold">#${i + 1}</span>
+              <span class="text-[10px]">빈 슬롯</span>
+            </div>
+          `;
+        }
+      }
+      grid.innerHTML = html;
+    }
+
+    /* =========================================================================
+       6. STEP 3: 6장 중 2장 선택 & 2컷 프레임 꾸미기 (스티커 / 글씨)
+    ========================================================================= */
+    function setupDecorateView() {
+      // 기본으로 앞의 2장을 선택해 둠
+      if (state.selectedForTwoCut.length === 0 && state.capturedPhotos.length >= 2) {
+        state.selectedForTwoCut = [0, 1];
+      }
+      renderPickFrom6Grid();
+      renderStickerPalette();
+      updateFontPills();
+      renderPhotostripCanvas();
+      renderDecorationLayer();
+      setupHandwriting();
+    }
+
+    function setupHandwriting() {
+      const canvas = document.getElementById('handwriting-canvas');
+      if (!canvas || canvas.dataset.ready === '1') return;
+      canvas.dataset.ready = '1';
+      const ctx = canvas.getContext('2d');
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      let drawing = false;
+      let currentStroke = null;
+
+      const pointFromEvent = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (e.clientX - rect.left) * canvas.width / rect.width,
+          y: (e.clientY - rect.top) * canvas.height / rect.height
+        };
+      };
+      canvas.addEventListener('pointerdown', (e) => {
+        drawing = true;
+        canvas.setPointerCapture(e.pointerId);
+        const pt = pointFromEvent(e);
+        currentStroke = { color: document.getElementById('draw-color').value,
+          width: Number(document.getElementById('draw-size').value), points: [pt] };
+        state.handwriting.push(currentStroke);
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.strokeStyle = currentStroke.color;
+        ctx.lineWidth = currentStroke.width;
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!drawing || !currentStroke) return;
+        const pt = pointFromEvent(e);
+        currentStroke.points.push(pt);
+        ctx.lineTo(pt.x, pt.y);
+        ctx.stroke();
+      });
+      const finish = () => { drawing = false; currentStroke = null; };
+      canvas.addEventListener('pointerup', finish);
+      canvas.addEventListener('pointercancel', finish);
+      canvas.addEventListener('lostpointercapture', finish);
+      document.getElementById('draw-size').addEventListener('input', (e) => {
+        document.getElementById('draw-size-label').textContent = e.target.value;
+      });
+    }
+
+    function redrawHandwriting() {
+      const canvas = document.getElementById('handwriting-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      state.handwriting.forEach((stroke) => {
+        if (!stroke.points.length) return;
+        ctx.beginPath();
+        ctx.strokeStyle = stroke.color;
+        ctx.lineWidth = stroke.width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+        stroke.points.slice(1).forEach((pt) => ctx.lineTo(pt.x, pt.y));
+        ctx.stroke();
+      });
+    }
+
+    function setDrawColor(color) {
+      document.getElementById('draw-color').value = color;
+    }
+    function undoDrawing() {
+      state.handwriting.pop();
+      redrawHandwriting();
+    }
+    function clearDrawing() {
+      state.handwriting = [];
+      redrawHandwriting();
+    }
+
+    function renderPickFrom6Grid() {
+      const container = document.getElementById('pick-from-6-grid');
+      const selected = state.selectedForTwoCut;
+      document.getElementById('selected-2-counter').textContent = `${selected.length} / 2 선택됨`;
+
+      container.innerHTML = state.capturedPhotos
+        .map((photo, idx) => {
+          const pickedPos = selected.indexOf(idx); // 0이면 1컷, 1이면 2컷
+          const isPicked = pickedPos !== -1;
+          return `
+            <button
+              onclick="togglePickPhoto(${idx})"
+              class="relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition cursor-pointer ${
+                isPicked ? 'border-pink-400 ring-2 ring-pink-400/50 scale-[1.02]' : 'border-white/15 opacity-75 hover:opacity-100'
+              }"
+            >
+              <img src="${photo}" alt="후보 ${idx + 1}" class="w-full h-full object-cover" />
+              <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[10px] text-white font-bold">
+                ${idx + 1}컷
+              </span>
+              ${
+                isPicked
+                  ? `<span class="absolute bottom-1 right-1 px-2 py-0.5 rounded-full bg-pink-500 text-white text-[10px] font-black shadow">
+                      ${pickedPos === 0 ? '★ 1컷' : '★ 2컷'}
+                    </span>`
+                  : ''
+              }
+            </button>
+          `;
+        })
+        .join('');
+    }
+
+    function togglePickPhoto(idx) {
+      const pos = state.selectedForTwoCut.indexOf(idx);
+      if (pos !== -1) {
+        state.selectedForTwoCut.splice(pos, 1);
+      } else {
+        if (state.selectedForTwoCut.length >= 2) {
+          // 가장 먼저 고른 컷을 교체
+          state.selectedForTwoCut.shift();
+        }
+        state.selectedForTwoCut.push(idx);
+      }
+      renderPickFrom6Grid();
+      renderPhotostripCanvas();
+    }
+
+    /**
+     * 선택된 2장의 사진과 교과 선생님 프레임을 2컷 세로 스트립 캔버스에 그립니다.
+     */
+    function renderPhotostripCanvas() {
+      const canvas = document.getElementById('photostrip-canvas');
+      const ctx = canvas.getContext('2d');
+      const frame = state.selectedFrame || ALL_FRAMES[0];
+
+      const W = canvas.width; // 720
+      const H = canvas.height; // 1080
+
+      // 프레임 배경 그라데이션
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, frame.hex1);
+      grad.addColorStop(1, frame.hex2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // 상단 교과/선생님 헤더 영역
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      roundRect(ctx, 28, 24, W - 56, 86, 20);
+      ctx.fill();
+
+      ctx.fillStyle = frame.hex1;
+      ctx.font = 'bold 30px "Jua", "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${frame.emoji} ${frame.division} ${frame.subject} · ${frame.teacherName}`, 48, 77);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 20px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('2-CUT', W - 48, 75);
+
+      // 1컷 & 2컷 사진 영역 좌표
+      const photoX = 42;
+      const photoW = W - 84;
+      const photoH = 385;
+      const cut1Y = 128;
+      const cut2Y = 535;
+
+      const slots = [
+        { y: cut1Y, photoIdx: state.selectedForTwoCut[0], label: 'CUT 1' },
+        { y: cut2Y, photoIdx: state.selectedForTwoCut[1], label: 'CUT 2' }
+      ];
+
+      slots.forEach((slot) => {
+        ctx.save();
+        roundRect(ctx, photoX, slot.y, photoW, photoH, 18);
+        ctx.clip();
+
+        const imgData =
+          typeof slot.photoIdx === 'number' ? state.capturedPhotos[slot.photoIdx] : null;
+
+        if (imgData) {
+          const img = new Image();
+          img.src = imgData;
+          if (img.complete && img.naturalWidth > 0) {
+            drawCoverImage(ctx, img, photoX, slot.y, photoW, photoH);
+          } else {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(photoX, slot.y, photoW, photoH);
+            img.onload = () => renderPhotostripCanvas();
+          }
+        } else {
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(photoX, slot.y, photoW, photoH);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = 'bold 26px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${slot.label} 사진을 위에서 선택하세요`, W / 2, slot.y + photoH / 2 + 8);
+        }
+        ctx.restore();
+
+        // 컷 테두리
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 4;
+        roundRect(ctx, photoX, slot.y, photoW, photoH, 18);
+        ctx.stroke();
+      });
+
+      // 하단 선생님 메시지 푸터 영역
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      roundRect(ctx, 28, 940, W - 56, 110, 20);
+      ctx.fill();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 28px "Jua", "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(frame.tagline, W / 2, 988);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '18px "Noto Sans KR", sans-serif';
+      ctx.fillText(`교과쌤 포토부스 · ${frame.division} ${frame.subject}`, W / 2, 1026);
+
+      // 촬영 날짜를 프레임 오른쪽 아래에 표시
+      const now = new Date();
+      const dateText = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 16px "Noto Sans KR", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(dateText, W - 42, 1037);
+    }
+
+    function drawCoverImage(ctx, img, dx, dy, dw, dh) {
+      const imgRatio = img.width / img.height;
+      const dstRatio = dw / dh;
+      let sx = 0, sy = 0, sw = img.width, sh = img.height;
+      if (imgRatio > dstRatio) {
+        sw = img.height * dstRatio;
+        sx = (img.width - sw) / 2;
+      } else {
+        sh = img.width / dstRatio;
+        sy = (img.height - sh) / 2;
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    /* --- 스티커 & 글씨 장식 관리 --- */
+    function renderStickerPalette() {
+      const palette = document.getElementById('sticker-palette');
+      palette.innerHTML = STICKERS.map(
+        (st) => `
+          <button
+            onclick="addStickerDecoration('${st}')"
+            class="aspect-square rounded-xl bg-white/10 hover:bg-white/20 text-2xl flex items-center justify-center transition transform hover:scale-110 cursor-pointer"
+          >
+            ${st}
+          </button>
+        `
+      ).join('');
+    }
+
+    function addStickerDecoration(emoji) {
+      const id = 'dec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      state.decorations.push({
+        id,
+        type: 'sticker',
+        content: emoji,
+        x: 50, // % 기준
+        y: 50, // % 기준
+        scale: 1.1,
+        rotate: 0
+      });
+      state.selectedDecorationId = id;
+      renderDecorationLayer();
+      syncSelectedItemControls();
+    }
+
+    function addTextDecoration() {
+      const input = document.getElementById('custom-text-input');
+      const text = input.value.trim();
+      if (!text) {
+        showToast('넣을 글씨를 입력해 주세요!', 'error');
+        return;
+      }
+      const id = 'dec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      state.decorations.push({
+        id,
+        type: 'text',
+        content: text,
+        x: 50,
+        y: 25,
+        scale: 1.0,
+        rotate: 0,
+        color: state.textColor,
+        font: state.textFont
+      });
+      state.selectedDecorationId = id;
+      input.value = '';
+      renderDecorationLayer();
+      syncSelectedItemControls();
+    }
+
+    function setTextColor(hex) {
+      state.textColor = hex;
+      const item = state.decorations.find((d) => d.id === state.selectedDecorationId && d.type === 'text');
+      if (item) {
+        item.color = hex;
+        renderDecorationLayer();
+      }
+    }
+
+    function setTextFont(fontName) {
+      state.textFont = fontName;
+      updateFontPills();
+      const item = state.decorations.find((d) => d.id === state.selectedDecorationId && d.type === 'text');
+      if (item) {
+        item.font = fontName;
+        renderDecorationLayer();
+      }
+    }
+
+    function updateFontPills() {
+      document.querySelectorAll('.font-pill').forEach((btn) => {
+        const f = btn.getAttribute('data-font');
+        btn.className = `font-pill px-2.5 py-1 rounded-lg text-xs transition ${
+          f === state.textFont ? 'bg-indigo-500 text-white font-bold' : 'bg-white/10 text-slate-200'
+        }`;
+      });
+    }
+
+    function renderDecorationLayer() {
+      const layer = document.getElementById('decoration-layer');
+      layer.innerHTML = '';
+
+      state.decorations.forEach((item) => {
+        const el = document.createElement('div');
+        const isSelected = item.id === state.selectedDecorationId;
+        el.style.pointerEvents = 'auto';
+        el.className = `absolute cursor-move touch-none flex items-center justify-center px-2 py-1 rounded-lg ${
+          isSelected ? 'ring-2 ring-pink-400 bg-black/20' : ''
+        }`;
+        el.style.left = `${item.x}%`;
+        el.style.top = `${item.y}%`;
+        el.style.transform = `translate(-50%, -50%) scale(${item.scale}) rotate(${item.rotate}deg)`;
+
+        if (item.type === 'sticker') {
+          el.style.fontSize = '2.4rem';
+          el.textContent = item.content;
+        } else {
+          el.style.fontSize = '1.35rem';
+          el.style.fontWeight = '800';
+          el.style.fontFamily = `"${item.font}", "Noto Sans KR", sans-serif`;
+          el.style.color = item.color;
+          el.style.textShadow = '0 2px 8px rgba(0,0,0,0.75)';
+          el.style.whiteSpace = 'nowrap';
+          el.textContent = item.content;
+        }
+
+        // 마우스/터치 드래그 이동
+        el.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          state.selectedDecorationId = item.id;
+          syncSelectedItemControls();
+          renderDecorationLayer();
+
+          const stageRect = layer.getBoundingClientRect();
+          const onPointerMove = (moveEvent) => {
+            const relX = ((moveEvent.clientX - stageRect.left) / stageRect.width) * 100;
+            const relY = ((moveEvent.clientY - stageRect.top) / stageRect.height) * 100;
+            item.x = Math.max(5, Math.min(95, relX));
+            item.y = Math.max(5, Math.min(95, relY));
+            el.style.left = `${item.x}%`;
+            el.style.top = `${item.y}%`;
+          };
+
+          const onPointerUp = () => {
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerUp);
+          };
+
+          window.addEventListener('pointermove', onPointerMove);
+          window.addEventListener('pointerup', onPointerUp);
+        });
+
+        layer.appendChild(el);
+      });
+    }
+
+    function syncSelectedItemControls() {
+      const item = state.decorations.find((d) => d.id === state.selectedDecorationId);
+      const label = document.getElementById('selected-item-label');
+      const scaleSlider = document.getElementById('item-scale-slider');
+      const rotateSlider = document.getElementById('item-rotate-slider');
+
+      if (!item) {
+        label.textContent = '선택된 스티커/글씨 없음';
+        scaleSlider.value = 1;
+        rotateSlider.value = 0;
+        return;
+      }
+
+      label.textContent = `선택됨: ${item.type === 'sticker' ? '스티커 ' + item.content : '글씨 "' + item.content + '"'}`;
+      scaleSlider.value = item.scale;
+      rotateSlider.value = item.rotate;
+    }
+
+    function updateSelectedItemTransform() {
+      const item = state.decorations.find((d) => d.id === state.selectedDecorationId);
+      if (!item) return;
+      item.scale = parseFloat(document.getElementById('item-scale-slider').value);
+      item.rotate = parseFloat(document.getElementById('item-rotate-slider').value);
+      renderDecorationLayer();
+    }
+
+    function deleteSelectedDecoration() {
+      if (!state.selectedDecorationId) return;
+      state.decorations = state.decorations.filter((d) => d.id !== state.selectedDecorationId);
+      state.selectedDecorationId = null;
+      renderDecorationLayer();
+      syncSelectedItemControls();
+    }
+
+    function clearAllDecorations() {
+      state.decorations = [];
+      state.selectedDecorationId = null;
+      renderDecorationLayer();
+      syncSelectedItemControls();
+    }
+
+    /* =========================================================================
+       7. STEP 4: 완성 이미지 합성 및 Google Drive 업로드 + QR코드 생성
+    ========================================================================= */
+    function buildFinalMergedDataUrl() {
+      const baseCanvas = document.getElementById('photostrip-canvas');
+      renderPhotostripCanvas();
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = baseCanvas.width; // 720
+      outCanvas.height = baseCanvas.height; // 1080
+      const ctx = outCanvas.getContext('2d');
+
+      // 1) 프레임 + 2컷 사진 그리기
+      ctx.drawImage(baseCanvas, 0, 0);
+
+      // 2) 꾸미기 스티커 & 글씨 그리기
+      state.decorations.forEach((item) => {
+        const px = (item.x / 100) * outCanvas.width;
+        const py = (item.y / 100) * outCanvas.height;
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate((item.rotate * Math.PI) / 180);
+        ctx.scale(item.scale, item.scale);
+
+        if (item.type === 'sticker') {
+          ctx.font = '76px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(item.content, 0, 0);
+        } else {
+          ctx.font = `800 42px "${item.font}", "Noto Sans KR", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 7;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+          ctx.strokeText(item.content, 0, 0);
+          ctx.fillStyle = item.color;
+          ctx.fillText(item.content, 0, 0);
+        }
+        ctx.restore();
+      });
+
+      // 손글씨 캔버스를 완성 사진에 합성
+      const handwritingCanvas = document.getElementById('handwriting-canvas');
+      if (handwritingCanvas) ctx.drawImage(handwritingCanvas, 0, 0, outCanvas.width, outCanvas.height);
+
+      return outCanvas.toDataURL('image/png');
+    }
+
+    function renderQRCodeValue(targetUrl) {
+      const qrBox = document.getElementById('qrcode-container');
+      qrBox.innerHTML = '';
+      new QRCode(qrBox, {
+        text: targetUrl,
+        width: 192,
+        height: 192,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    function exportAndGenerateQR() {
+      if (state.selectedForTwoCut.length < 2) {
+        showToast('2컷 프레임에 들어갈 사진 2장을 먼저 선택해 주세요!', 'error');
+        return;
+      }
+
+      const finalDataUrl = buildFinalMergedDataUrl();
+      document.getElementById('final-result-image').src = finalDataUrl;
+
+      const downloadLink = document.getElementById('direct-download-link');
+      downloadLink.href = finalDataUrl;
+      const frame = state.selectedFrame || ALL_FRAMES[0];
+      downloadLink.download = `${frame.division}_${frame.subject}_${frame.teacherName}_2컷.png`;
+
+      goToStep('qr');
+
+      const statusText = document.getElementById('qr-status-text');
+      const linkBox = document.getElementById('drive-link-box');
+      const extLink = document.getElementById('drive-external-url');
+
+      statusText.textContent = 'Google Drive에 사진을 업로드하고 전용 QR코드를 생성 중입니다...';
+      linkBox.classList.add('hidden');
+
+      // Google Apps Script 환경인지 확인
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        const prefix = `${frame.division}_${frame.subject}_${frame.teacherName}`;
+        google.script.run
+          .withSuccessHandler((res) => {
+            if (res && res.success && (res.previewUrl || res.viewUrl)) {
+              const qrTargetUrl = res.previewUrl || res.viewUrl;
+              renderQRCodeValue(qrTargetUrl);
+              statusText.textContent = '완료! 스마트폰 카메라로 QR코드를 스캔하면 사진을 확인할 수 있습니다.';
+              linkBox.classList.remove('hidden');
+              extLink.href = qrTargetUrl;
+              extLink.textContent = qrTargetUrl;
+              showToast('QR코드가 생성되었습니다!', 'success');
+            } else {
+              // 업로드 실패 시 로컬 데이터 기반 안내
+              renderQRCodeValue('https://drive.google.com');
+              statusText.textContent =
+                (res && res.message) ||
+                '드라이브 링크 생성에 실패했습니다. 왼쪽의 "기기에 바로 다운로드" 버튼을 이용해 주세요.';
+              showToast('드라이브 저장 중 문제가 발생했습니다.', 'error');
+            }
+          })
+          .withFailureHandler((err) => {
+            renderQRCodeValue('https://drive.google.com');
+            statusText.textContent =
+              '서버 통신 오류가 발생했습니다. 왼쪽의 "기기에 바로 다운로드" 버튼으로 사진을 저장해 주세요.';
+            showToast('서버 통신 오류: ' + (err && err.message ? err.message : ''), 'error');
+          })
+          .uploadPhoto(finalDataUrl, prefix);
+      } else {
+        // 로컬 미리보기 환경(Apps Script 외부 테스트 시)
+        const fallbackUrl = window.location.href;
+        renderQRCodeValue(fallbackUrl);
+        statusText.textContent =
+          '미리보기 환경입니다. 구글 앱스크립트로 배포하면 Google Drive 공유 링크가 담긴 QR코드가 생성됩니다.';
+      }
+    }
+
+    // 앱 초기 로드 시 기본 프레임 설정
+    state.selectedFrame = ALL_FRAMES[0];
+  </script>
+</body>
+</html>
